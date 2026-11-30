@@ -13,6 +13,10 @@
       <span class="brand-mark" aria-hidden="true">K</span>
       <span>kaam<span class="brand-highlight">match</span></span>
     </a>
+    <div class="header-tools">
+      <button class="utility-btn" id="themeToggle" type="button" aria-pressed="true">☀ Light mode</button>
+      <button class="utility-btn" id="logoutButton" type="button">Log out</button>
+    </div>
     <div class="hero-copy">
       <span class="eyebrow">Good work. Close to home.</span>
       <h1>Local work, made simple.</h1>
@@ -23,6 +27,8 @@
       <button role="tab" data-tab="register" aria-selected="false">Register as worker</button>
       <button role="tab" data-tab="post" aria-selected="false">Post a job</button>
       <button role="tab" data-tab="workers" aria-selected="false">Find workers</button>
+      <button role="tab" data-tab="help" aria-selected="false">FAQ / Help</button>
+      <button role="tab" data-tab="contact" aria-selected="false">Contact us</button>
     </nav>
   </div>
 </header>
@@ -36,6 +42,13 @@
     <div class="filters">
       <label>Your skill <select id="fSkill"></select></label>
       <label>Your town / village <input id="fTown" placeholder="e.g. Puttur"></label>
+      <label>Sort by <select id="jobSort">
+        <option value="match">Closest town match</option>
+        <option value="newest">Newest</option>
+        <option value="wage-low">Wage: low to high</option>
+        <option value="wage-high">Wage: high to low</option>
+        <option value="rating" disabled>Rating (not available)</option>
+      </select></label>
     </div>
     <div id="jobList" class="list"></div>
   </section>
@@ -49,28 +62,11 @@
       <label>Full name <input name="name" required maxlength="50"></label>
       <label>Phone number <input name="phone" required maxlength="10" pattern="[0-9]{10}" inputmode="numeric" placeholder="10 digits"></label>
       <label>Town / village <input name="town" required maxlength="40"></label>
-      <label>Available from (within 30 days) <input name="availability_date" type="date" required></label>
+      <label>Available from (within 12 months) <input name="availability_date" type="date" required></label>
       <label>Daily wage you expect (₹) <input name="wage" type="number" min="100" max="5000" required></label>
       <fieldset><legend>Your skills (choose all that apply)</legend><div class="chips" id="workerSkills"></div></fieldset>
       <button class="btn" type="submit">Save or update profile</button>
     </form>
-    <div class="danger-zone">
-      <h3>Delete my profile</h3>
-      <p>Remove your profile from worker search. We’ll send a one-time code to your phone number to confirm.</p>
-      <form id="deleteWorkerPhoneForm">
-        <label>Phone number on your profile
-          <input name="phone" required maxlength="10" pattern="[0-9]{10}" inputmode="numeric" autocomplete="tel" placeholder="10 digits">
-        </label>
-        <button class="btn" type="submit">Send code</button>
-      </form>
-      <form id="deleteWorkerOtpForm" hidden>
-        <label>Verification code
-          <input name="code" required maxlength="10" pattern="[0-9]{4,10}" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter the code from SMS">
-        </label>
-        <button class="btn" type="submit">Confirm delete</button>
-        <button class="btn secondary-btn" id="resendDeleteCode" type="button">Send code again</button>
-      </form>
-    </div>
   </section>
 
   <!-- POST JOB -->
@@ -83,7 +79,7 @@
       <label>Skill needed <select name="skill" id="jobSkill" required></select></label>
       <label>Town / village <input name="town" required maxlength="40"></label>
       <label>Daily wage offered (₹) <input name="wage" type="number" min="100" max="5000" required></label>
-      <label>Job date (within 30 days) <input name="job_date" type="date" required></label>
+      <label>Job date (within 12 months) <input name="job_date" type="date" required></label>
       <label>Your name <input name="owner" required maxlength="50"></label>
       <label>Your phone <input name="phone" required maxlength="10" pattern="[0-9]{10}" inputmode="numeric" placeholder="10 digits"></label>
       <button class="btn" type="submit">Publish job</button>
@@ -99,12 +95,66 @@
       <label>Skill needed <select id="wSkill"></select></label>
       <label>Town / village <input id="wTown" placeholder="e.g. Puttur"></label>
       <label>Shortlist for day <input id="wDate" type="date"></label>
+      <label>Sort by <select id="workerSort">
+        <option value="match">Closest town match</option>
+        <option value="newest">Newest</option>
+        <option value="wage-low">Wage: low to high</option>
+        <option value="wage-high">Wage: high to low</option>
+        <option value="rating" disabled>Rating (not available)</option>
+      </select></label>
     </div>
     <div id="workerList" class="list"></div>
+  </section>
+
+  <section id="help">
+    <span class="section-kicker">Quick answers</span>
+    <h2>FAQ / Help</h2>
+    <p class="sub">A few things to know before you get started.</p>
+    <div class="faq-list">
+      <details><summary>How do I find work or hire someone?</summary><p>Choose a skill and town in Find work or Find workers. Use the call button to contact the person directly.</p></details>
+      <details><summary>How do I post a job or worker profile?</summary><p>Use Post a job or Register as worker. Add an accurate date and phone number so people can reach you.</p></details>
+      <details><summary>When are old listings removed?</summary><p>Jobs are removed after their job date, and worker profiles are removed after their availability date has passed.</p></details>
+      <details><summary>Can I rate or locate people by distance?</summary><p>Ratings and location-based distance are not available. Town matching is approximate and uses the town name you enter.</p></details>
+      <details><summary>Can I log out?</summary><p>This site does not have user accounts or sign-in yet, so there is no account session to log out of.</p></details>
+      <details><summary>Is there a fee to use Kaam Match?</summary><p>No. Kaam Match is a direct local listing board. Agree on work and payment directly with the other person.</p></details>
+    </div>
+  </section>
+
+  <section id="contact">
+    <span class="section-kicker">We’re here to help</span>
+    <h2>Contact us</h2>
+    <p class="sub">Send a question or feedback to the site administrator.</p>
+    <form id="contactForm">
+      <label>Your name <input name="name" required maxlength="50"></label>
+      <label>Phone or email <input name="contact" required maxlength="100" placeholder="How can we reply?"></label>
+      <label class="wide-field">Message <textarea name="message" required maxlength="1500" rows="5"></textarea></label>
+      <button class="btn" type="submit">Send message</button>
+    </form>
   </section>
 </main>
 <footer>Kaam Match <span aria-hidden="true">·</span> Free local work for daily wage workers</footer>
 <div class="toast" id="toast" role="status"></div>
+<button id="backToTop" class="back-to-top" type="button" aria-label="Back to top" hidden>↑ <span>Top</span></button>
+
+<dialog id="reportDialog">
+  <form id="reportForm" method="dialog">
+    <h2 id="reportTitle">Report listing</h2>
+    <p class="sub">Reports are reviewed by the site administrator.</p>
+    <label>Reason
+      <select name="reason" required>
+        <option value="">Choose a reason</option>
+        <option value="spam">Spam or scam</option>
+        <option value="fake">Fake or misleading information</option>
+        <option value="inappropriate">Inappropriate content</option>
+        <option value="other">Other concern</option>
+      </select>
+    </label>
+    <div class="dialog-actions">
+      <button class="utility-btn" id="cancelReport" type="button">Cancel</button>
+      <button class="btn" type="submit">Submit report</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="script.js"></script>
 </body>
