@@ -15,7 +15,7 @@
     </a>
     <div class="header-tools">
       <button class="utility-btn" id="themeToggle" type="button" aria-pressed="true">☀ Light mode</button>
-      <button class="utility-btn" id="logoutButton" type="button">Log out</button>
+      <button class="utility-btn" id="adminButton" type="button">Admin</button>
     </div>
     <div class="hero-copy">
       <span class="eyebrow">Good work. Close to home.</span>
@@ -29,6 +29,7 @@
       <button role="tab" data-tab="workers" aria-selected="false">Find workers</button>
       <button role="tab" data-tab="help" aria-selected="false">FAQ / Help</button>
       <button role="tab" data-tab="contact" aria-selected="false">Contact us</button>
+      <button role="tab" data-tab="admin" aria-selected="false">Admin</button>
     </nav>
   </div>
 </header>
@@ -130,6 +131,36 @@
       <label class="wide-field">Message <textarea name="message" required maxlength="1500" rows="5"></textarea></label>
       <button class="btn" type="submit">Send message</button>
     </form>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="admin">
+    <span class="section-kicker">Administrator tools</span>
+    <h2>Admin dashboard</h2>
+    <p class="sub">Manage listings and review reports and contact messages.</p>
+    <div class="admin-toolbar">
+      <button class="btn" id="adminRefresh" type="button">Refresh dashboard</button>
+      <button class="utility-btn admin-signout" id="adminSignOut" type="button">Lock admin</button>
+    </div>
+    <div class="admin-stats" id="adminStats"></div>
+    <div class="admin-grid">
+      <div class="admin-panel">
+        <h3>Job listings</h3>
+        <div id="adminJobs" class="admin-list"></div>
+      </div>
+      <div class="admin-panel">
+        <h3>Worker profiles</h3>
+        <div id="adminWorkers" class="admin-list"></div>
+      </div>
+      <div class="admin-panel">
+        <h3>User reports</h3>
+        <div id="adminReports" class="admin-list"></div>
+      </div>
+      <div class="admin-panel">
+        <h3>Contact messages</h3>
+        <div id="adminMessages" class="admin-list"></div>
+      </div>
+    </div>
   </section>
 </main>
 <footer>Kaam Match <span aria-hidden="true">·</span> Free local work for daily wage workers</footer>

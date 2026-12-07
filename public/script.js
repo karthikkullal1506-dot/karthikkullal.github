@@ -40,6 +40,83 @@ async function api(path,opts){
   return d;
 }
 const post=(p,body)=>api(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+let adminKey="";
+try{adminKey=sessionStorage.getItem("kaam-match-admin-key")||""}catch(e){}
+
+function adminApi(path,opts={}){
+  return api(path,{...opts,headers:{...(opts.headers||{}),"X-Admin-Key":adminKey}});
+}
+
+async function openAdmin(){
+  if(!adminKey){
+    const entered=window.prompt("Enter the administrator key:");
+    if(entered===null)return;
+    adminKey=entered.trim();
+  }
+  if(!adminKey){toast("An administrator key is required.");return}
+  try{
+    await adminApi("/api/admin/reports");
+    try{sessionStorage.setItem("kaam-match-admin-key",adminKey)}catch(e){}
+    setActiveTab("admin");
+    await refreshAdminDashboard();
+  }catch(err){
+    adminKey="";
+    try{sessionStorage.removeItem("kaam-match-admin-key")}catch(e){}
+    toast(err.message);
+  }
+}
+
+async function refreshAdminDashboard(){
+  if(!adminKey)return;
+  try{
+    const [jobs,workers,reports,messages]=await Promise.all([
+      api("/api/jobs"),
+      api("/api/workers"),
+      adminApi("/api/admin/reports"),
+      adminApi("/api/admin/contact-messages")
+    ]);
+    $("#adminStats").innerHTML=`
+      <div><strong>${jobs.length}</strong><span>Jobs</span></div>
+      <div><strong>${workers.length}</strong><span>Workers</span></div>
+      <div><strong>${reports.length}</strong><span>Reports</span></div>
+      <div><strong>${messages.length}</strong><span>Messages</span></div>`;
+    $("#adminJobs").innerHTML=jobs.length?jobs.map(job=>`
+      <article class="admin-record">
+        <strong>${esc(job.title)}</strong>
+        <span>${esc(job.skill)} · ${esc(job.town)} · ₹${job.wage}</span>
+        <span>Phone: ${esc(job.phone)}</span>
+        <button type="button" class="danger-btn" data-admin-delete-type="job" data-admin-delete-id="${job.id}">Delete job</button>
+      </article>`).join(""):`<div class="empty">No job listings.</div>`;
+    $("#adminWorkers").innerHTML=workers.length?workers.map(worker=>`
+      <article class="admin-record">
+        <strong>${esc(worker.name)}</strong>
+        <span>${worker.skills.map(esc).join(", ")} · ${esc(worker.town)} · ₹${worker.wage}</span>
+        <span>Phone: ${esc(worker.phone)}</span>
+        <button type="button" class="danger-btn" data-admin-delete-type="worker" data-admin-delete-id="${worker.id}">Delete worker</button>
+      </article>`).join(""):`<div class="empty">No worker profiles.</div>`;
+    $("#adminReports").innerHTML=reports.length?reports.map(report=>`
+      <article class="admin-record">
+        <strong>${esc(report.record_type)} #${report.record_id}</strong>
+        <span>${esc(report.reason)} · ${esc(report.created)}</span>
+      </article>`).join(""):`<div class="empty">No reports.</div>`;
+    $("#adminMessages").innerHTML=messages.length?messages.map(message=>`
+      <article class="admin-record">
+        <strong>${esc(message.name)} · ${esc(message.contact)}</strong>
+        <span>${esc(message.created)}</span>
+        <p>${esc(message.message)}</p>
+      </article>`).join(""):`<div class="empty">No contact messages.</div>`;
+  }catch(err){toast(err.message)}
+}
+
+async function adminDelete(type,id){
+  const label=type==="worker"?"worker profile":"job";
+  if(!window.confirm(`Delete this ${label}? This cannot be undone.`))return;
+  try{
+    await adminApi(`/api/admin/${type==="worker"?"workers":"jobs"}/${encodeURIComponent(id)}`,{method:"DELETE"});
+    toast(`${type==="worker"?"Worker profile":"Job"} deleted`);
+    await refreshAdminDashboard();
+  }catch(err){toast(err.message)}
+}
 
 function sortListings(rows,sort){
   return[...rows].sort((a,b)=>{
@@ -63,7 +140,6 @@ async function renderJobs(){
         <div class="card-actions">
           <button type="button" data-share-type="job" data-share-id="${j.id}" data-share-title="${esc(j.title)}">Share on WhatsApp</button>
           <button class="report-btn" type="button" data-report-type="job" data-report-id="${j.id}" data-report-title="${esc(j.title)}">Report</button>
-          <button class="delete-btn" type="button" data-delete-type="job" data-id="${j.id}" aria-label="Delete job: ${esc(j.title)}">Delete job</button>
         </div>
       </article>`,"No jobs found for this skill yet. Try another skill or check back soon.",$("#fSkill").value);
   }catch(e){$("#jobList").innerHTML=`<div class="empty">Could not load jobs. Check your internet and refresh.</div>`}
@@ -83,7 +159,6 @@ async function renderWorkers(){
         <div class="card-actions">
           <button type="button" data-share-type="worker" data-share-id="${w.id}" data-share-title="${esc(w.name)}">Share on WhatsApp</button>
           <button class="report-btn" type="button" data-report-type="worker" data-report-id="${w.id}" data-report-title="${esc(w.name)}">Report</button>
-          <button class="delete-btn" type="button" data-delete-type="worker" data-id="${w.id}" aria-label="Delete worker: ${esc(w.name)}">Delete worker</button>
         </div>
       </article>`,"No workers found for this skill yet.",$("#wSkill").value);
   }catch(e){$("#workerList").innerHTML=`<div class="empty">Could not load workers. Check your internet and refresh.</div>`}
@@ -138,6 +213,7 @@ function init(){
 }
 
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
+  if(b.dataset.tab==="admin"){openAdmin();return}
   setActiveTab(b.dataset.tab);
 }));
 
@@ -149,37 +225,14 @@ $("#wTown").addEventListener("input",debounce(renderWorkers));
 $("#wDate").addEventListener("change",renderWorkers);
 $("#workerSort").addEventListener("change",renderWorkers);
 
-async function deleteRecord(type,id){
-  const label=type==="worker"?"worker profile":"job post";
-  if(!window.confirm(`Delete this ${label}? This cannot be undone.`))return;
-  const adminKey=window.prompt("Enter the admin key to delete as admin. Leave blank to verify ownership by phone.");
-  if(adminKey===null)return;
-  try{
-    if(adminKey.trim()){
-      const trimmedAdminKey=adminKey.trim();
-      await api(`/api/${type==="worker"?"workers":"jobs"}/${encodeURIComponent(id)}`,{
-        method:"DELETE",
-        headers:{"X-Admin-Key":trimmedAdminKey}
-      });
-    }else{
-      const phoneNumber=window.prompt("Enter the phone number associated with this item:");
-      if(phoneNumber===null)return;
-      const normalizedPhone=String(phoneNumber).replace(/\D/g,"").replace(/^91(?=\d{10}$)/,"");
-      if(!/^\d{10}$/.test(normalizedPhone)){toast("Enter a valid 10-digit phone number.");return}
-      await post("/api/deletions/request",{type,id,phone:normalizedPhone});
-      const code=window.prompt("Enter the verification code sent to that phone:");
-      if(code===null)return;
-      await post("/api/deletions/confirm",{type,id,phone:normalizedPhone,code});
-    }
-    if(type==="worker")await renderWorkers();
-    else await renderJobs();
-    toast(`${type==="worker"?"Worker profile":"Job post"} deleted`);
-  }catch(err){toast(err.message)}
-}
-
 let reportTarget=null;
 
 document.addEventListener("click",event=>{
+  const adminDeleteButton=event.target.closest("[data-admin-delete-type][data-admin-delete-id]");
+  if(adminDeleteButton){
+    adminDelete(adminDeleteButton.dataset.adminDeleteType,adminDeleteButton.dataset.adminDeleteId);
+    return;
+  }
   const shareButton=event.target.closest("[data-share-type]");
   if(shareButton){
     const url=new URL(window.location.href);
@@ -197,8 +250,6 @@ document.addEventListener("click",event=>{
     $("#reportDialog").showModal();
     return;
   }
-  const deleteButton=event.target.closest("[data-delete-type][data-id]");
-  if(deleteButton)deleteRecord(deleteButton.dataset.deleteType,deleteButton.dataset.id);
 });
 
 $("#workerForm").addEventListener("submit",async e=>{
@@ -265,10 +316,13 @@ $("#themeToggle").addEventListener("click",()=>{
   updateTheme(nextTheme,true);
 });
 
-$("#logoutButton").addEventListener("click",()=>{
-  if(window.confirm("This site has no user accounts or sign-in, so there is no session to log out of. Continue browsing as a guest?")){
-    toast("There is no account session to end yet.");
-  }
+$("#adminButton").addEventListener("click",openAdmin);
+$("#adminRefresh").addEventListener("click",refreshAdminDashboard);
+$("#adminSignOut").addEventListener("click",()=>{
+  adminKey="";
+  try{sessionStorage.removeItem("kaam-match-admin-key")}catch(e){}
+  setActiveTab("find");
+  toast("Admin dashboard locked.");
 });
 
 const backToTop=$("#backToTop");

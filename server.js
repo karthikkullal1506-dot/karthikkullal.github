@@ -297,117 +297,6 @@ app.post("/api/contact", async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
-function twilioVerifyConfigured() {
-  return Boolean(
-    process.env.TWILIO_ACCOUNT_SID &&
-    process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_VERIFY_SERVICE_SID
-  );
-}
-
-async function callTwilioVerify(endpoint, fields) {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const serviceSid = process.env.TWILIO_VERIFY_SERVICE_SID;
-  return fetch(
-    `https://verify.twilio.com/v2/Services/${encodeURIComponent(serviceSid)}/${endpoint}`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams(fields)
-    }
-  );
-}
-
-app.post("/api/deletions/request", async (req, res) => {
-  const body = req.body || {};
-  const target = deletionTable(body.type);
-  const id = validId(body.id);
-  const phoneNumber = phone(body.phone);
-  if (!target || !id || !phoneNumber) {
-    return res.status(400).json({ error: "Choose a valid item and enter its 10-digit phone number." });
-  }
-  const exists = db.prepare(`SELECT id FROM ${target.table} WHERE id = ? AND ${target.phoneColumn} = ?`)
-    .get(id, phoneNumber);
-  if (!exists) return res.status(404).json({ error: "No matching item was found for that phone number." });
-  if (!twilioVerifyConfigured()) {
-    return res.status(503).json({ error: "Owner phone verification is not configured. Please contact the website administrator." });
-  }
-  if (deletionRateLimited(`request:ip:${req.ip}`, 10) ||
-      deletionRateLimited(`request:phone:${phoneNumber}`, 3)) {
-    return res.status(429).json({ error: "Too many code requests. Please try again later." });
-  }
-
-  const countryCode = process.env.PHONE_COUNTRY_CODE || "+91";
-  if (!/^\+[1-9][0-9]{0,2}$/.test(countryCode)) {
-    console.error("PHONE_COUNTRY_CODE must be a country calling code in +digits format.");
-    return res.status(500).json({ error: "Phone verification is temporarily unavailable." });
-  }
-  try {
-    const response = await callTwilioVerify("Verifications", {
-      To: `${countryCode}${phoneNumber}`,
-      Channel: "sms"
-    });
-    if (!response.ok) {
-      console.error("Twilio Verify could not send a deletion code. HTTP status:", response.status);
-      return res.status(502).json({ error: "Could not send a verification code. Check the phone number and try again." });
-    }
-    return res.json({ ok: true });
-  } catch (error) {
-    console.error("Twilio Verify request failed:", error.message);
-    return res.status(502).json({ error: "Could not send a verification code. Please try again." });
-  }
-});
-
-app.post("/api/deletions/confirm", async (req, res) => {
-  const body = req.body || {};
-  const target = deletionTable(body.type);
-  const id = validId(body.id);
-  const phoneNumber = phone(body.phone);
-  const code = typeof body.code === "string" && /^[0-9]{4,10}$/.test(body.code) ? body.code : null;
-  if (!target || !id || !phoneNumber || !code) {
-    return res.status(400).json({ error: "Enter a valid item, phone number, and verification code." });
-  }
-  if (!twilioVerifyConfigured()) {
-    return res.status(503).json({ error: "Owner phone verification is not configured. Please contact the website administrator." });
-  }
-  if (deletionRateLimited(`confirm:ip:${req.ip}`, 20) ||
-      deletionRateLimited(`confirm:phone:${phoneNumber}`, 10)) {
-    return res.status(429).json({ error: "Too many verification attempts. Please try again later." });
-  }
-
-  const countryCode = process.env.PHONE_COUNTRY_CODE || "+91";
-  if (!/^\+[1-9][0-9]{0,2}$/.test(countryCode)) {
-    console.error("PHONE_COUNTRY_CODE must be a country calling code in +digits format.");
-    return res.status(500).json({ error: "Phone verification is temporarily unavailable." });
-  }
-  try {
-    const response = await callTwilioVerify("VerificationCheck", {
-      To: `${countryCode}${phoneNumber}`,
-      Code: code
-    });
-    const result = await response.json().catch(() => ({}));
-    if (response.status === 400 || response.status === 404 ||
-        (response.ok && result.status !== "approved")) {
-      return res.status(400).json({ error: "That code is invalid or expired. Request a new code and try again." });
-    }
-    if (!response.ok) {
-      console.error("Twilio Verify could not check a deletion code. HTTP status:", response.status);
-      return res.status(502).json({ error: "Could not verify the code. Please try again." });
-    }
-    const deleted = db.prepare(`DELETE FROM ${target.table} WHERE id = ? AND ${target.phoneColumn} = ?`)
-      .run(id, phoneNumber);
-    if (!deleted.changes) return res.status(404).json({ error: "This item no longer exists or does not match that phone number." });
-    return res.json({ ok: true });
-  } catch (error) {
-    console.error("Twilio Verify check failed:", error.message);
-    return res.status(502).json({ error: "Could not verify the code. Please try again." });
-  }
-});
-
 function requireAdmin(req, res, next) {
   const expected = typeof process.env.ADMIN_KEY === "string" ? process.env.ADMIN_KEY.trim() : "";
   if (!expected) {
@@ -443,7 +332,7 @@ app.get("/api/admin/contact-messages", requireAdmin, (req, res) => {
   res.json(rows);
 });
 
-app.delete("/api/jobs/:id", requireAdmin, (req, res) => {
+app.delete("/api/admin/jobs/:id", requireAdmin, (req, res) => {
   const id = validId(req.params.id);
   if (!id) return res.status(400).json({ error: "Choose a valid job." });
   const result = db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
@@ -451,7 +340,7 @@ app.delete("/api/jobs/:id", requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete("/api/workers/:id", requireAdmin, (req, res) => {
+app.delete("/api/admin/workers/:id", requireAdmin, (req, res) => {
   const id = validId(req.params.id);
   if (!id) return res.status(400).json({ error: "Choose a valid worker." });
   const result = db.prepare("DELETE FROM workers WHERE id = ?").run(id);
